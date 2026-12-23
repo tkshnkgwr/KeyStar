@@ -136,6 +136,18 @@
 
 ---
 
+### Phase 8: Dependency Upgrades, Maintenance & Operations (Not Started)
+- [x] **Silent Startup (Hide Input Window on Startup)**:
+  - Added `--silent` / `-s` CLI flag support and appended `--silent` to Windows autostart registry entries so KeyStar starts silently in the system tray without showing the input window.
+- [x] **Implement Auto-Update Feature (Porting `vivivi`'s `moult-update` Architecture)**:
+  - Ported `vivivi`'s `moult-update` engine (v1.4.0–v1.5.0) to `src/updater/`, supporting GitHub Releases version checks, download, and safe self-replacement of the resident binary.
+  - **Triggers**: Supports `/update` / `/updatecheck` slash commands and the "Check for Updates" tray menu item (startup background check to be considered later).
+  - Includes OS-native TLS certificate verification (`platform-verifier`), Windows system proxy support, and `update.log` output with 256 KiB single-generation rotation.
+- [x] **Upgrade `eframe` / `egui` to `0.38+` & Handle Breaking API Changes (`Cargo.toml`, `src/ui/`)**:
+  - Upgraded from `eframe 0.37.0` (`glow` backend) to `0.38.1` and verified tests and Clippy pass.
+
+---
+
 ## 🎨 GUI Settings Dialog Specification & Wireframe
 
 ```text

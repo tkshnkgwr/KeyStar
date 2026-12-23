@@ -179,5 +179,177 @@ pub fn execute_builtin_command(
             }
             state.update_query("/", indexer.items());
         }
+        BuiltinCommand::Update => {
+            trigger_update_check(false);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        }
     }
+}
+
+/// バックグラウンドスレッドで GitHub Releases の更新を確認し、
+/// 新バージョンがあれば確認ダイアログを出してダウンロード・自己置換・再起動を行います。
+pub fn trigger_update_check(silent_if_latest: bool) {
+    std::thread::spawn(move || {
+        use crate::updater::{
+            UpdateCheckResult, UpdateConfig, build_http_agent, check_for_update,
+            cleanup_staging_dir_at, download_and_extract, parse_checksum, restart_process,
+            swap_in_place,
+        };
+
+        let mut config =
+            UpdateConfig::new("tkshnkgwr", "KeyStar", env!("CARGO_PKG_VERSION"), "KeyStar");
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            let log_path = std::path::PathBuf::from(appdata)
+                .join("KeyStar")
+                .join("update.log");
+            config = config.with_log_path(log_path);
+        }
+
+        match check_for_update(&config, true) {
+            Ok(UpdateCheckResult::UpToDate { .. }) => {
+                if !silent_if_latest {
+                    show_info_dialog(
+                        "KeyStar 更新確認",
+                        &format!(
+                            "現在のバージョン (v{}) が最新です。",
+                            env!("CARGO_PKG_VERSION")
+                        ),
+                    );
+                }
+            }
+            Ok(UpdateCheckResult::UpdateAvailable {
+                latest_release,
+                target_asset,
+                sha256_asset,
+                ..
+            }) => {
+                let msg = format!(
+                    "新しいバージョン v{} が利用可能です。（現在: v{}）\nダウンロードして再起動しますか？",
+                    latest_release.version,
+                    env!("CARGO_PKG_VERSION")
+                );
+                if !ask_yes_no_dialog("KeyStar 更新確認", &msg) {
+                    return;
+                }
+
+                let expected_sha256 = sha256_asset.as_ref().and_then(|cs_asset| {
+                    let agent = build_http_agent(30);
+                    agent
+                        .get(&cs_asset.download_url)
+                        .call()
+                        .ok()
+                        .and_then(|mut resp| resp.body_mut().read_to_string().ok())
+                        .and_then(|content| parse_checksum(&content, &target_asset.name))
+                });
+
+                let staging_dir = std::env::temp_dir().join(format!(
+                    "keystar_update_{}_{}",
+                    latest_release.version,
+                    std::process::id()
+                ));
+
+                if let Err(e) = download_and_extract(
+                    &target_asset,
+                    expected_sha256.as_deref(),
+                    &staging_dir,
+                    None,
+                ) {
+                    cleanup_staging_dir_at(&staging_dir);
+                    show_error_dialog(
+                        "KeyStar 更新エラー",
+                        &format!("ダウンロードに失敗しました:\n{e}"),
+                    );
+                    return;
+                }
+
+                if let Err(e) = swap_in_place(&staging_dir, &config) {
+                    cleanup_staging_dir_at(&staging_dir);
+                    show_error_dialog(
+                        "KeyStar 更新エラー",
+                        &format!("バイナリの置換に失敗しました:\n{e}"),
+                    );
+                    return;
+                }
+
+                cleanup_staging_dir_at(&staging_dir);
+                restart_process();
+            }
+            Err(e) => {
+                if !silent_if_latest {
+                    show_error_dialog(
+                        "KeyStar 更新エラー",
+                        &format!("更新確認に失敗しました:\n{e}"),
+                    );
+                }
+            }
+        }
+    });
+}
+
+#[cfg(windows)]
+fn show_info_dialog(title: &str, message: &str) {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONINFORMATION, MB_OK, MessageBoxW};
+
+    let w_title: Vec<u16> = OsStr::new(title).encode_wide().chain(Some(0)).collect();
+    let w_msg: Vec<u16> = OsStr::new(message).encode_wide().chain(Some(0)).collect();
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            w_msg.as_ptr(),
+            w_title.as_ptr(),
+            MB_OK | MB_ICONINFORMATION,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn show_info_dialog(_title: &str, _message: &str) {}
+
+#[cfg(windows)]
+fn show_error_dialog(title: &str, message: &str) {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+
+    let w_title: Vec<u16> = OsStr::new(title).encode_wide().chain(Some(0)).collect();
+    let w_msg: Vec<u16> = OsStr::new(message).encode_wide().chain(Some(0)).collect();
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            w_msg.as_ptr(),
+            w_title.as_ptr(),
+            MB_OK | MB_ICONERROR,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn show_error_dialog(_title: &str, _message: &str) {}
+
+#[cfg(windows)]
+fn ask_yes_no_dialog(title: &str, message: &str) -> bool {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        IDYES, MB_ICONQUESTION, MB_YESNO, MessageBoxW,
+    };
+
+    let w_title: Vec<u16> = OsStr::new(title).encode_wide().chain(Some(0)).collect();
+    let w_msg: Vec<u16> = OsStr::new(message).encode_wide().chain(Some(0)).collect();
+    let res = unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            w_msg.as_ptr(),
+            w_title.as_ptr(),
+            MB_YESNO | MB_ICONQUESTION,
+        )
+    };
+    res == IDYES
+}
+
+#[cfg(not(windows))]
+fn ask_yes_no_dialog(_title: &str, _message: &str) -> bool {
+    false
 }

@@ -430,7 +430,7 @@ pub fn sync_windows_auto_start(enable: bool) -> Result<(), String> {
         let result = if enable {
             let exe_path = std::env::current_exe()
                 .map_err(|e| format!("実行ファイルパスの取得に失敗しました: {e}"))?;
-            let quoted = format!("\"{}\"", exe_path.display());
+            let quoted = format!("\"{}\" --silent", exe_path.display());
             let wide_val: Vec<u16> = std::ffi::OsStr::new(&quoted)
                 .encode_wide()
                 .chain(std::iter::once(0))

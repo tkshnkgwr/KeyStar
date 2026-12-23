@@ -50,6 +50,7 @@
    - `/time`: 現在時刻（`HH:MM:SS`）をクリップボードにコピー。
    - `/ip`: 端末のローカルIPアドレスを取得してクリップボードにコピー。
    - `/version` / `/ver`: KeyStar のバージョン情報を表示し、クリップボードにコピー。
+   - `/update` / `/updatecheck`: GitHub Releases の最新バージョンを確認し、新バージョンがあれば自動更新を実行。
    - `/lock`: Windows 画面を即座にロック（`Win + L` 相当）。
    - `/sleep`: Windows をスリープ状態に移行。
    - `/shutdown`: Windows を即座に電源OFF（シャットダウン）。

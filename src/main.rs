@@ -8,7 +8,7 @@
 use KeyStar::indexer::ShortcutIndexer;
 use KeyStar::settings::AppConfig;
 use KeyStar::single_instance::SingleInstanceGuard;
-use KeyStar::ui::{LauncherApp, build_native_options_with_config};
+use KeyStar::ui::{LauncherApp, build_native_options_with_config_silent};
 
 fn main() -> eframe::Result<()> {
     // 多重起動防止: 同一セッション内で既に KeyStar が起動している場合は即座に終了する
@@ -21,8 +21,10 @@ fn main() -> eframe::Result<()> {
         }
     };
 
+    let silent = std::env::args().any(|arg| arg == "--silent" || arg == "-s");
     let config = AppConfig::load_or_default();
-    let options = build_native_options_with_config(&config);
+    let _ = KeyStar::updater::cleanup_old_binaries();
+    let options = build_native_options_with_config_silent(&config, silent);
 
     eframe::run_native(
         "KeyStar",
@@ -31,11 +33,11 @@ fn main() -> eframe::Result<()> {
             LauncherApp::configure_style(&cc.egui_ctx);
             let indexer = ShortcutIndexer::new(config.resolved_watch_directories());
             // Phase 3/4 常駐モード: 設定反映・ホットキートグル・トレイ常駐・GUI設定画面対応
-            Ok(Box::new(LauncherApp::new_resident_with_config(
-                indexer,
-                config,
-                &cc.egui_ctx,
-            )))
+            let mut app = LauncherApp::new_resident_with_config(indexer, config, &cc.egui_ctx);
+            if silent {
+                app.apply_silent_startup(&cc.egui_ctx);
+            }
+            Ok(Box::new(app))
         }),
     )
 }

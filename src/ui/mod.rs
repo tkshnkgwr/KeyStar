@@ -41,16 +41,32 @@ pub fn build_native_options() -> eframe::NativeOptions {
 /// パニックは発生しません。
 #[must_use]
 pub fn build_native_options_with_config(config: &AppConfig) -> eframe::NativeOptions {
+    build_native_options_with_config_silent(config, false)
+}
+
+/// 設定ファイルおよびサイレント起動フラグを反映した [`eframe::NativeOptions`] を構築します。
+///
+/// # Panics
+///
+/// パニックは発生しません。
+#[must_use]
+pub fn build_native_options_with_config_silent(
+    config: &AppConfig,
+    silent: bool,
+) -> eframe::NativeOptions {
     let width = config
         .window_width
         .clamp(MIN_WINDOW_WIDTH, MAX_WINDOW_WIDTH);
-    let viewport = egui::ViewportBuilder::default()
+    let mut viewport = egui::ViewportBuilder::default()
         .with_title("KeyStar")
         .with_inner_size([width, BASE_WINDOW_HEIGHT])
         .with_decorations(false)
         .with_always_on_top()
         .with_resizable(false)
         .with_taskbar(false);
+    if silent {
+        viewport = viewport.with_visible(false);
+    }
 
     eframe::NativeOptions {
         viewport,
@@ -151,6 +167,11 @@ impl LauncherApp {
             .ok();
         app.tray_service = TrayService::new_default().ok();
         app
+    }
+
+    /// サイレント起動時に初期ウィンドウ状態を非表示に設定します。
+    pub fn apply_silent_startup(&mut self, ctx: &egui::Context) {
+        self.dismiss_window(ctx);
     }
 
     /// カスタムの [`ClipboardProvider`] を差し替えます（単体・統合テスト用）。
@@ -365,6 +386,9 @@ impl LauncherApp {
                 TrayCommand::OpenSettings => {
                     self.open_settings_dialog(ctx);
                 }
+                TrayCommand::CheckUpdate => {
+                    executor::trigger_update_check(false);
+                }
                 TrayCommand::Exit => {
                     self.is_exiting = true;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -487,28 +511,7 @@ impl eframe::App for LauncherApp {
 
         // 0.5. GUI 設定ダイアログ（同一ルートウィンドウ内画面切り替え）の描画と反映
         if self.settings_dialog.is_open() {
-            let dialog_action = self.settings_dialog.show_in_root(ui);
-            match dialog_action {
-                SettingsDialogAction::SaveAndApply(new_cfg) => {
-                    self.apply_config(new_cfg, &ctx);
-                    self.close_settings_dialog(&ctx);
-                }
-                SettingsDialogAction::Cancel => {
-                    self.close_settings_dialog(&ctx);
-                }
-                SettingsDialogAction::None => {
-                    if (SETTINGS_WINDOW_WIDTH - self.last_window_width).abs() > 0.5
-                        || (SETTINGS_WINDOW_HEIGHT - self.last_window_height).abs() > 0.5
-                    {
-                        self.last_window_width = SETTINGS_WINDOW_WIDTH;
-                        self.last_window_height = SETTINGS_WINDOW_HEIGHT;
-                        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
-                            SETTINGS_WINDOW_WIDTH,
-                            SETTINGS_WINDOW_HEIGHT,
-                        )));
-                    }
-                }
-            }
+            self.handle_settings_dialog(ui, &ctx);
             return;
         }
 
@@ -532,6 +535,39 @@ impl eframe::App for LauncherApp {
             }
         }
 
+        self.render_launcher_panel(ui, &ctx);
+    }
+}
+
+impl LauncherApp {
+    /// GUI 設定ダイアログの描画とアクション処理を行います。
+    fn handle_settings_dialog(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let dialog_action = self.settings_dialog.show_in_root(ui);
+        match dialog_action {
+            SettingsDialogAction::SaveAndApply(new_cfg) => {
+                self.apply_config(new_cfg, ctx);
+                self.close_settings_dialog(ctx);
+            }
+            SettingsDialogAction::Cancel => {
+                self.close_settings_dialog(ctx);
+            }
+            SettingsDialogAction::None => {
+                if (SETTINGS_WINDOW_WIDTH - self.last_window_width).abs() > 0.5
+                    || (SETTINGS_WINDOW_HEIGHT - self.last_window_height).abs() > 0.5
+                {
+                    self.last_window_width = SETTINGS_WINDOW_WIDTH;
+                    self.last_window_height = SETTINGS_WINDOW_HEIGHT;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
+                        SETTINGS_WINDOW_WIDTH,
+                        SETTINGS_WINDOW_HEIGHT,
+                    )));
+                }
+            }
+        }
+    }
+
+    /// ランチャー本体の入力欄と候補リストパネルを描画します。
+    fn render_launcher_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let font_size = self.config.font_size;
         let candidate_font_size = (font_size - 1.0).max(11.0);
 
@@ -649,7 +685,7 @@ impl eframe::App for LauncherApp {
                     }
 
                     if clicked_action != LauncherAction::None {
-                        self.execute_action(&ctx, clicked_action);
+                        self.execute_action(ctx, clicked_action);
                     }
                 }
             });

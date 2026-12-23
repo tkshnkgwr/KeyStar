@@ -51,6 +51,7 @@
    - `/time`: Copies current time (`HH:MM:SS`) to clipboard.
    - `/ip`: Copies local IP address to clipboard.
    - `/version` / `/ver`: Displays KeyStar version dialog and copies version string to clipboard.
+   - `/update` / `/updatecheck`: Checks GitHub Releases for the latest version and performs self-update if available.
    - `/lock`: Locks Windows workstation screen (`Win + L`).
    - `/sleep`: Puts Windows into sleep mode.
    - `/shutdown`: Powers off Windows system.

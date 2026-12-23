@@ -353,196 +353,200 @@ impl SettingsDialog {
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                // ============================================================
-                // セクション 1: 全般 (General)
-                // ============================================================
-                ui.group(|ui| {
-                    ui.set_width(ui.available_width());
-                    ui.colored_label(
-                        CALC_ACCENT_COLOR,
-                        egui::RichText::new("全般 (General)").strong().size(14.0),
-                    );
-                    ui.add_space(4.0);
-
-                    ui.horizontal(|ui| {
-                        ui.label("グローバルホットキー:");
-                        egui::ComboBox::from_id_salt("hotkey_preset_combo")
-                            .selected_text(&self.draft.hotkey)
-                            .width(170.0)
-                            .show_ui(ui, |ui| {
-                                for &preset in HOTKEY_PRESETS {
-                                    ui.selectable_value(
-                                        &mut self.draft.hotkey,
-                                        preset.to_string(),
-                                        preset,
-                                    );
-                                }
-                            });
-
-                        let capture_label = if self.capturing_hotkey {
-                            "キー押下待機中..."
-                        } else {
-                            "キー入力キャプチャ"
-                        };
-                        if ui.button(capture_label).clicked() {
-                            self.capturing_hotkey = !self.capturing_hotkey;
-                        }
-                    });
-
-                    ui.add_space(2.0);
-                    ui.checkbox(
-                        &mut self.draft.auto_start,
-                        "Windows 起動時にバックグラウンド常駐で自動起動する",
-                    );
-                });
-
+                self.render_general_section(ui);
                 ui.add_space(6.0);
-
-                // ============================================================
-                // セクション 2: ショートカット & 検索 (Shortcuts & Search)
-                // ============================================================
-                ui.group(|ui| {
-                    ui.set_width(ui.available_width());
-                    ui.colored_label(
-                        CALC_ACCENT_COLOR,
-                        egui::RichText::new("ショートカット & 検索 (Shortcuts & Search)")
-                            .strong()
-                            .size(14.0),
-                    );
-                    ui.add_space(4.0);
-
-                    ui.label("監視ディレクトリ:");
-                    egui::Frame::NONE
-                        .fill(egui::Color32::from_rgb(0x25, 0x25, 0x26))
-                        .inner_margin(egui::Margin::symmetric(6, 4))
-                        .corner_radius(egui::CornerRadius::same(3))
-                        .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            for (idx, dir) in self.draft.watch_directories.iter().enumerate() {
-                                let is_selected = self.selected_dir_index == Some(idx);
-                                let label = format!("• {dir}");
-                                if ui.selectable_label(is_selected, label).clicked() {
-                                    self.selected_dir_index = Some(idx);
-                                }
-                            }
-                        });
-
-                    ui.horizontal(|ui| {
-                        let text_resp = ui.add(
-                            egui::TextEdit::singleline(&mut self.new_dir_input)
-                                .hint_text("フォルダパスを入力...")
-                                .desired_width(210.0),
-                        );
-                        let enter_pressed =
-                            text_resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                        if (ui.button("+ 追加").clicked() || enter_pressed)
-                            && !self.new_dir_input.trim().is_empty()
-                        {
-                            let input = self.new_dir_input.clone();
-                            self.add_watch_directory(&input);
-                            self.new_dir_input.clear();
-                        }
-
-                        if ui.button("参照...").clicked()
-                            && let Some(folder) = pick_folder_dialog()
-                        {
-                            let collapsed = collapse_env_path(&folder);
-                            self.add_watch_directory(&collapsed);
-                        }
-
-                        let can_remove = self.selected_dir_index.is_some()
-                            && self.draft.watch_directories.len() > 1;
-                        if ui
-                            .add_enabled(can_remove, egui::Button::new("選択項目を削除"))
-                            .clicked()
-                        {
-                            self.remove_selected_directory();
-                        }
-                    });
-
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        ui.label("最大候補表示件数:");
-                        ui.add(
-                            egui::Slider::new(
-                                &mut self.draft.max_candidates,
-                                MIN_MAX_CANDIDATES..=MAX_MAX_CANDIDATES,
-                            )
-                            .suffix(" 件"),
-                        );
-                    });
-
-                    ui.add_space(2.0);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label("対象拡張子:");
-                        for &ext in TARGET_EXTENSIONS {
-                            let mut enabled = self
-                                .draft
-                                .target_extensions
-                                .iter()
-                                .any(|e| e.eq_ignore_ascii_case(ext));
-                            if ui.checkbox(&mut enabled, format!(".{ext}")).changed() {
-                                self.set_extension_enabled(ext, enabled);
-                            }
-                        }
-                    });
-                });
-
+                self.render_shortcuts_section(ui);
                 ui.add_space(6.0);
-
-                // ============================================================
-                // セクション 3: 外観 & 電卓 (Appearance & Calculator)
-                // ============================================================
-                ui.group(|ui| {
-                    ui.set_width(ui.available_width());
-                    ui.colored_label(
-                        CALC_ACCENT_COLOR,
-                        egui::RichText::new("外観 & 電卓 (Appearance & Calculator)")
-                            .strong()
-                            .size(14.0),
-                    );
-                    ui.add_space(4.0);
-
-                    ui.horizontal(|ui| {
-                        ui.label("入力枠の横幅:    ");
-                        ui.add(
-                            egui::Slider::new(
-                                &mut self.draft.window_width,
-                                MIN_WINDOW_WIDTH..=MAX_WINDOW_WIDTH,
-                            )
-                            .step_by(10.0)
-                            .suffix(" px"),
-                        );
-                    });
-
-                    ui.horizontal(|ui| {
-                        ui.label("フォントサイズ:  ");
-                        ui.add(
-                            egui::Slider::new(
-                                &mut self.draft.font_size,
-                                MIN_FONT_SIZE..=MAX_FONT_SIZE,
-                            )
-                            .step_by(1.0)
-                            .suffix(" pt"),
-                        );
-                    });
-
-                    ui.horizontal(|ui| {
-                        ui.label("電卓コピー形式:  ");
-                        ui.radio_value(
-                            &mut self.draft.calc_copy_format,
-                            CalcCopyFormat::Plain,
-                            "生数値 (1408)",
-                        );
-                        ui.radio_value(
-                            &mut self.draft.calc_copy_format,
-                            CalcCopyFormat::CommaSeparated,
-                            "カンマ付き (1,408)",
-                        );
-                    });
-                });
+                self.render_appearance_section(ui);
             });
 
         final_action
+    }
+
+    /// セクション 1: 全般 (General) を描画します。
+    fn render_general_section(&mut self, ui: &mut egui::Ui) {
+        // ============================================================
+        // セクション 1: 全般 (General)
+        // ============================================================
+        ui.group(|ui| {
+            ui.set_width(ui.available_width());
+            ui.colored_label(
+                CALC_ACCENT_COLOR,
+                egui::RichText::new("全般 (General)").strong().size(14.0),
+            );
+            ui.add_space(4.0);
+
+            ui.horizontal(|ui| {
+                ui.label("グローバルホットキー:");
+                egui::ComboBox::from_id_salt("hotkey_preset_combo")
+                    .selected_text(&self.draft.hotkey)
+                    .width(170.0)
+                    .show_ui(ui, |ui| {
+                        for &preset in HOTKEY_PRESETS {
+                            ui.selectable_value(&mut self.draft.hotkey, preset.to_string(), preset);
+                        }
+                    });
+
+                let capture_label = if self.capturing_hotkey {
+                    "キー押下待機中..."
+                } else {
+                    "キー入力キャプチャ"
+                };
+                if ui.button(capture_label).clicked() {
+                    self.capturing_hotkey = !self.capturing_hotkey;
+                }
+            });
+
+            ui.add_space(2.0);
+            ui.checkbox(
+                &mut self.draft.auto_start,
+                "Windows 起動時にバックグラウンド常駐で自動起動する",
+            );
+        });
+    }
+
+    /// セクション 2: ショートカット & 検索 (Shortcuts & Search) を描画します。
+    fn render_shortcuts_section(&mut self, ui: &mut egui::Ui) {
+        // ============================================================
+        // セクション 2: ショートカット & 検索 (Shortcuts & Search)
+        // ============================================================
+        ui.group(|ui| {
+            ui.set_width(ui.available_width());
+            ui.colored_label(
+                CALC_ACCENT_COLOR,
+                egui::RichText::new("ショートカット & 検索 (Shortcuts & Search)")
+                    .strong()
+                    .size(14.0),
+            );
+            ui.add_space(4.0);
+
+            ui.label("監視ディレクトリ:");
+            egui::Frame::NONE
+                .fill(egui::Color32::from_rgb(0x25, 0x25, 0x26))
+                .inner_margin(egui::Margin::symmetric(6, 4))
+                .corner_radius(egui::CornerRadius::same(3))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    for (idx, dir) in self.draft.watch_directories.iter().enumerate() {
+                        let is_selected = self.selected_dir_index == Some(idx);
+                        let label = format!("• {dir}");
+                        if ui.selectable_label(is_selected, label).clicked() {
+                            self.selected_dir_index = Some(idx);
+                        }
+                    }
+                });
+
+            ui.horizontal(|ui| {
+                let text_resp = ui.add(
+                    egui::TextEdit::singleline(&mut self.new_dir_input)
+                        .hint_text("フォルダパスを入力...")
+                        .desired_width(210.0),
+                );
+                let enter_pressed =
+                    text_resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if (ui.button("+ 追加").clicked() || enter_pressed)
+                    && !self.new_dir_input.trim().is_empty()
+                {
+                    let input = self.new_dir_input.clone();
+                    self.add_watch_directory(&input);
+                    self.new_dir_input.clear();
+                }
+
+                if ui.button("参照...").clicked()
+                    && let Some(folder) = pick_folder_dialog()
+                {
+                    let collapsed = collapse_env_path(&folder);
+                    self.add_watch_directory(&collapsed);
+                }
+
+                let can_remove =
+                    self.selected_dir_index.is_some() && self.draft.watch_directories.len() > 1;
+                if ui
+                    .add_enabled(can_remove, egui::Button::new("選択項目を削除"))
+                    .clicked()
+                {
+                    self.remove_selected_directory();
+                }
+            });
+
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.label("最大候補表示件数:");
+                ui.add(
+                    egui::Slider::new(
+                        &mut self.draft.max_candidates,
+                        MIN_MAX_CANDIDATES..=MAX_MAX_CANDIDATES,
+                    )
+                    .suffix(" 件"),
+                );
+            });
+
+            ui.add_space(2.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.label("対象拡張子:");
+                for &ext in TARGET_EXTENSIONS {
+                    let mut enabled = self
+                        .draft
+                        .target_extensions
+                        .iter()
+                        .any(|e| e.eq_ignore_ascii_case(ext));
+                    if ui.checkbox(&mut enabled, format!(".{ext}")).changed() {
+                        self.set_extension_enabled(ext, enabled);
+                    }
+                }
+            });
+        });
+    }
+
+    /// セクション 3: 外観 & 電卓 (Appearance & Calculator) を描画します。
+    fn render_appearance_section(&mut self, ui: &mut egui::Ui) {
+        // ============================================================
+        // セクション 3: 外観 & 電卓 (Appearance & Calculator)
+        // ============================================================
+        ui.group(|ui| {
+            ui.set_width(ui.available_width());
+            ui.colored_label(
+                CALC_ACCENT_COLOR,
+                egui::RichText::new("外観 & 電卓 (Appearance & Calculator)")
+                    .strong()
+                    .size(14.0),
+            );
+            ui.add_space(4.0);
+
+            ui.horizontal(|ui| {
+                ui.label("入力枠の横幅:    ");
+                ui.add(
+                    egui::Slider::new(
+                        &mut self.draft.window_width,
+                        MIN_WINDOW_WIDTH..=MAX_WINDOW_WIDTH,
+                    )
+                    .step_by(10.0)
+                    .suffix(" px"),
+                );
+            });
+
+            ui.horizontal(|ui| {
+                ui.label("フォントサイズ:  ");
+                ui.add(
+                    egui::Slider::new(&mut self.draft.font_size, MIN_FONT_SIZE..=MAX_FONT_SIZE)
+                        .step_by(1.0)
+                        .suffix(" pt"),
+                );
+            });
+
+            ui.horizontal(|ui| {
+                ui.label("電卓コピー形式:  ");
+                ui.radio_value(
+                    &mut self.draft.calc_copy_format,
+                    CalcCopyFormat::Plain,
+                    "生数値 (1408)",
+                );
+                ui.radio_value(
+                    &mut self.draft.calc_copy_format,
+                    CalcCopyFormat::CommaSeparated,
+                    "カンマ付き (1,408)",
+                );
+            });
+        });
     }
 }

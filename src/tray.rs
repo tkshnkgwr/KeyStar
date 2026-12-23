@@ -17,6 +17,8 @@ pub const DEFAULT_ICON_SIZE: u32 = 32;
 
 /// 右クリックメニュー「設定」の識別ID。
 pub const MENU_ID_SETTINGS: &str = "settings";
+/// 更新確認メニュー項目のID
+pub const MENU_ID_CHECK_UPDATE: &str = "check_update";
 
 /// 右クリックメニュー「コマンドフォルダを開く」の識別ID。
 pub const MENU_ID_OPEN_COMMANDS: &str = "open_commands";
@@ -50,6 +52,8 @@ pub enum TrayCommand {
     OpenSettings,
     /// 「コマンドフォルダを開く」を選択（`%USERPROFILE%\commands` をエクスプローラーで開く）
     OpenCommandsFolder,
+    /// 「更新の確認」を選択（GitHub Releases の最新バージョンを確認）
+    CheckUpdate,
     /// 「終了」を選択（常駐プロセスを完全終了）
     Exit,
 }
@@ -76,6 +80,7 @@ pub enum TrayCommand {
 pub fn resolve_menu_command(menu_id: &str) -> Option<TrayCommand> {
     match menu_id {
         MENU_ID_SETTINGS => Some(TrayCommand::OpenSettings),
+        MENU_ID_CHECK_UPDATE => Some(TrayCommand::CheckUpdate),
         MENU_ID_OPEN_COMMANDS => Some(TrayCommand::OpenCommandsFolder),
         MENU_ID_EXIT => Some(TrayCommand::Exit),
         _ => None,
@@ -225,11 +230,18 @@ impl TrayService {
         let item_settings = MenuItem::with_id(MENU_ID_SETTINGS, "設定", true, None);
         let item_open_commands =
             MenuItem::with_id(MENU_ID_OPEN_COMMANDS, "コマンドフォルダを開く", true, None);
+        let item_check_update = MenuItem::with_id(MENU_ID_CHECK_UPDATE, "更新の確認", true, None);
         let separator = PredefinedMenuItem::separator();
         let item_exit = MenuItem::with_id(MENU_ID_EXIT, "終了", true, None);
 
-        menu.append_items(&[&item_settings, &item_open_commands, &separator, &item_exit])
-            .map_err(|e| format!("トレイメニュー項目の追加に失敗しました: {e}"))?;
+        menu.append_items(&[
+            &item_settings,
+            &item_open_commands,
+            &item_check_update,
+            &separator,
+            &item_exit,
+        ])
+        .map_err(|e| format!("トレイメニュー項目の追加に失敗しました: {e}"))?;
 
         let tray_icon = TrayIconBuilder::new()
             .with_menu(Box::new(menu))

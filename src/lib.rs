@@ -15,3 +15,4 @@ pub mod settings;
 pub mod single_instance;
 pub mod tray;
 pub mod ui;
+pub mod updater;

@@ -32,6 +32,8 @@ pub enum BuiltinCommand {
     Task,
     /// 現在時刻（`HH:MM:SS`）をクリップボードにコピー
     Time,
+    /// 最新バージョンの確認と自動更新を実行
+    Update,
     /// KeyStar のバージョン情報を表示・クリップボードにコピー
     Version,
 }
@@ -118,6 +120,16 @@ pub static ALL_BUILTIN_COMMANDS: &[BuiltinCommandDef] = &[
         name: "/today",
         description: "今日の日付をクリップボードにコピー (/date)",
         command: BuiltinCommand::Date,
+    },
+    BuiltinCommandDef {
+        name: "/update",
+        description: "最新バージョンを確認・自動更新",
+        command: BuiltinCommand::Update,
+    },
+    BuiltinCommandDef {
+        name: "/updatecheck",
+        description: "最新バージョンを確認・自動更新 (/update)",
+        command: BuiltinCommand::Update,
     },
     BuiltinCommandDef {
         name: "/ver",
@@ -274,6 +286,7 @@ pub fn show_version_dialog() {
     }
 }
 
+/// Windows を即座にシャットダウンします。
 pub fn system_shutdown() {
     #[cfg(windows)]
     {
